@@ -5,6 +5,7 @@
     {
       "id": "jade-build-presets",
       "name": "Jade Build Presets",
+      "author": "Yiegall",
       "description": "Salve e troque ate 3 builds de atributos com atalhos rapidos (Alt+1, Alt+2, Alt+3).",
       "version": "1.0",
       "github": "https://github.com/kevyncarlos/JadeBuildPresets",
