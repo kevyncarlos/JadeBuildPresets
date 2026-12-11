@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-11T05:55:00Z",
+  "mods": [
+    {
+      "id": "jade-build-presets",
+      "name": "Jade Build Presets",
+      "description": "Salve e troque ate 3 builds de atributos com atalhos rapidos (Alt+1, Alt+2, Alt+3).",
+      "version": "1.0",
+      "github": "https://github.com/kevyncarlos/JadeBuildPresets",
+      "image": "https://raw.githubusercontent.com/kevyncarlos/JadeBuildPresets/v1.0/assets/card.png",
+      "cover": "https://raw.githubusercontent.com/kevyncarlos/JadeBuildPresets/v1.0/assets/cover.png",
+      "longDescription": "Gerenciador de builds de atributos para o Project Jade. Salve ate 3 combinacoes de Might, Vigor, Blessing, Zeal e Expertise com nome personalizado e troque rapidamente usando Alt+1, Alt+2 ou Alt+3. Pressione F7 para abrir ou fechar.",
+      "richDescription": "Gerenciador de builds de atributos para o **Project Jade**.\n\nSalve ate **3 combinacoes** de *Might*, *Vigor*, *Blessing*, *Zeal* e *Expertise* com nome personalizado e troque rapidamente usando **Alt+1**, **Alt+2** ou **Alt+3**.\n\nPressione **F7** para abrir ou fechar a janela.",
+      "changelog": [
+        "Primeira versao publica",
+        "3 slots de build com nome editavel e botao Limpar",
+        "Atalhos fixos Alt+1, Alt+2 e Alt+3 (funcionam com a janela fechada)",
+        "Visual escuro + dourado e bloqueio de cliques atras da janela"
+      ],
+      "richChangelog": [
+        "**Primeira versao publica**",
+        "3 slots de build com nome editavel e botao **Limpar**",
+        "Atalhos fixos **Alt+1**, **Alt+2** e **Alt+3** (funcionam com a janela fechada)",
+        "Visual **escuro + dourado** e **bloqueio de cliques** atras da janela"
+      ],
+      "packageUrl": "https://raw.githubusercontent.com/kevyncarlos/JadeBuildPresets/v1.0/packages/JadeBuildPresets-1.0.zip",
+      "sha256": "067fdd8a1fddad978cf2a8a10fd5476b4cefa5b4791e82a2ed230b49e88a6a7c",
+      "size": 6824,
+      "requires": ["bepinex-6"],
+      "gameMin": "0.60",
+      "gameMax": "0.64",
+      "versionFile": "BepInEx/config/jade-build-presets-version.txt",
+      "disableMarker": "BepInEx/config/jade-build-presets.disabled",
+      "dll": "BepInEx/plugins/JadeBuildPresets.dll",
+      "notes": "Build oficial 1.0"
+    }
+  ]
+}
