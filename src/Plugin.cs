@@ -13,7 +13,7 @@ public class Plugin : BasePlugin
 {
     public const string PluginGuid = "com.tiohub.jadebuildpresets";
     public const string PluginName = "JadeBuildPresets";
-    public const string PluginVersion = "1.0";
+    public const string PluginVersion = "1.1";
 
     internal static ManualLogSource Logger;
 

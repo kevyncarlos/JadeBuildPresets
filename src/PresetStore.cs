@@ -20,6 +20,12 @@ public class BuildPreset
 public static class PresetStore
 {
     private static readonly string FilePath =
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "JadeBuildPresets",
+            "jade-build-presets.json");
+
+    private static readonly string LegacyFilePath =
         Path.Combine(Paths.ConfigPath, "jade-build-presets.json");
 
     public static BuildPreset[] Presets { get; private set; } = CreateDefault();
@@ -35,6 +41,11 @@ public static class PresetStore
     {
         try
         {
+            if (!File.Exists(FilePath) && File.Exists(LegacyFilePath))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+                File.Copy(LegacyFilePath, FilePath, overwrite: false);
+            }
             if (!File.Exists(FilePath)) return;
             var json = File.ReadAllText(FilePath);
             var loaded = JsonSerializer.Deserialize<BuildPreset[]>(json);
@@ -51,7 +62,7 @@ public static class PresetStore
     {
         try
         {
-            Directory.CreateDirectory(Paths.ConfigPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
             var json = JsonSerializer.Serialize(Presets, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(FilePath, json);
         }
