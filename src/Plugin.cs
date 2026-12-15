@@ -1,5 +1,6 @@
 using System;
 using BepInEx;
+using BepInEx.Configuration;
 using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
@@ -13,13 +14,21 @@ public class Plugin : BasePlugin
 {
     public const string PluginGuid = "com.tiohub.jadebuildpresets";
     public const string PluginName = "JadeBuildPresets";
-    public const string PluginVersion = "1.1";
+    public const string PluginVersion = "1.2";
 
     internal static ManualLogSource Logger;
+    public static ConfigEntry<KeyCode> ToggleKey { get; private set; }
+    public static ConfigEntry<KeyCode> Build1Key { get; private set; }
+    public static ConfigEntry<KeyCode> Build2Key { get; private set; }
+    public static ConfigEntry<KeyCode> Build3Key { get; private set; }
 
     public override void Load()
     {
         Logger = Log;
+        ToggleKey = Config.Bind("Atalhos", "AbrirFechar", KeyCode.F7, "Tecla para abrir/fechar o Build Presets.");
+        Build1Key = Config.Bind("Atalhos", "Build1 (com Alt)", KeyCode.Alpha1, "Tecla para aplicar Build 1 (segurando Alt).");
+        Build2Key = Config.Bind("Atalhos", "Build2 (com Alt)", KeyCode.Alpha2, "Tecla para aplicar Build 2 (segurando Alt).");
+        Build3Key = Config.Bind("Atalhos", "Build3 (com Alt)", KeyCode.Alpha3, "Tecla para aplicar Build 3 (segurando Alt).");
         PresetStore.Load();
         ClassInjector.RegisterTypeInIl2Cpp<PresetsOverlay>();
 
@@ -103,16 +112,16 @@ public class PresetsOverlay : MonoBehaviour
         var e = Event.current;
         if (e != null && e.type == EventType.KeyDown)
         {
-            if (e.keyCode == KeyCode.F7)
+            if (e.keyCode == Plugin.ToggleKey.Value)
             {
                 _visible = !_visible;
                 e.Use();
             }
             else if (e.alt)
             {
-                if (e.keyCode == KeyCode.Alpha1) { ApplyPreset(0); e.Use(); }
-                else if (e.keyCode == KeyCode.Alpha2) { ApplyPreset(1); e.Use(); }
-                else if (e.keyCode == KeyCode.Alpha3) { ApplyPreset(2); e.Use(); }
+                if (e.keyCode == Plugin.Build1Key.Value) { ApplyPreset(0); e.Use(); }
+                else if (e.keyCode == Plugin.Build2Key.Value) { ApplyPreset(1); e.Use(); }
+                else if (e.keyCode == Plugin.Build3Key.Value) { ApplyPreset(2); e.Use(); }
             }
         }
 
