@@ -14,7 +14,7 @@ public class Plugin : BasePlugin
 {
     public const string PluginGuid = "com.tiohub.jadebuildpresets";
     public const string PluginName = "JadeBuildPresets";
-    public const string PluginVersion = "1.2";
+    public const string PluginVersion = "1.3";
 
     internal static ManualLogSource Logger;
     public static ConfigEntry<KeyCode> ToggleKey { get; private set; }
@@ -59,9 +59,9 @@ public class PresetsOverlay : MonoBehaviour
     public PresetsOverlay(IntPtr ptr) : base(ptr) { }
 
     private static bool _visibleStatic = false;
-    private static Rect _windowRectStatic = new(340, 200, 395, 295);
+    private static Rect _windowRectStatic = new(340, 200, 410, 315);
     private bool _visible = false;
-    private Rect _windowRect = new(340, 200, 395, 295);
+    private Rect _windowRect = new(340, 200, 410, 315);
     private string _statusMsg = "Pronto (F7 para abrir/fechar)";
     private uint _requestId = 1;
     private bool _styled;
@@ -98,11 +98,12 @@ public class PresetsOverlay : MonoBehaviour
         GUI.skin.button.normal.textColor = new Color(0.92f, 0.88f, 0.78f, 1f);
         GUI.skin.button.hover.textColor = new Color(1f, 0.90f, 0.60f, 1f);
 
-        var fieldBg = MakeTex(new Color(0.12f, 0.12f, 0.15f, 0.95f));
+        var fieldBg = MakeTex(new Color(0.18f, 0.18f, 0.23f, 1f));
         GUI.skin.textField.normal.background = fieldBg;
-        GUI.skin.textField.focused.background = MakeTex(new Color(0.18f, 0.17f, 0.22f, 1f));
-        GUI.skin.textField.normal.textColor = new Color(0.95f, 0.93f, 0.88f, 1f);
-        GUI.skin.textField.focused.textColor = new Color(1f, 0.92f, 0.65f, 1f);
+        GUI.skin.textField.hover.background = MakeTex(new Color(0.22f, 0.22f, 0.28f, 1f));
+        GUI.skin.textField.focused.background = MakeTex(new Color(0.26f, 0.24f, 0.18f, 1f));
+        GUI.skin.textField.normal.textColor = new Color(0.96f, 0.94f, 0.88f, 1f);
+        GUI.skin.textField.focused.textColor = new Color(1f, 0.92f, 0.55f, 1f);
 
         GUI.skin.label.normal.textColor = new Color(0.90f, 0.89f, 0.86f, 1f);
     }
@@ -130,7 +131,7 @@ public class PresetsOverlay : MonoBehaviour
         if (!_visible) return;
 
         EnsureStyles();
-        _windowRect = GUI.Window(84922, _windowRect, (GUI.WindowFunction)DrawWindow, "Build Presets (F7)");
+        _windowRect = GUI.Window(84922, _windowRect, (GUI.WindowFunction)DrawWindow, $"Build Presets ({Plugin.ToggleKey.Value})");
     }
 
     private void DrawWindow(int id)
@@ -140,22 +141,33 @@ public class PresetsOverlay : MonoBehaviour
             _visible = false;
         }
 
-        float y = 28;
+        GUI.Label(new Rect(64, 24, 220, 18), "Nome da Build (clique para editar):");
+
+        float y = 46;
+        var keys = new[] { Plugin.Build1Key.Value, Plugin.Build2Key.Value, Plugin.Build3Key.Value };
         for (int i = 0; i < 3; i++)
         {
             var p = PresetStore.Presets[i];
-            GUI.Label(new Rect(12, y, 52, 22), $"Alt+{i + 1}:");
-            p.Name = GUI.TextField(new Rect(64, y, 130, 22), p.Name ?? $"Build {i + 1}", 24);
+            string keyLabel = keys[i].ToString().Replace("Alpha", "");
+            GUI.Label(new Rect(12, y, 52, 22), $"Alt+{keyLabel}:");
 
-            if (GUI.Button(new Rect(198, y, 58, 22), "Salvar"))
+            string currentName = p.Name ?? $"Build {i + 1}";
+            string editedName = GUI.TextField(new Rect(64, y, 145, 22), currentName, 24);
+            if (editedName != currentName)
+            {
+                p.Name = editedName;
+                PresetStore.Save();
+            }
+
+            if (GUI.Button(new Rect(213, y, 58, 22), "Salvar"))
             {
                 SaveCurrentToPreset(i);
             }
-            if (GUI.Button(new Rect(260, y, 60, 22), "Aplicar"))
+            if (GUI.Button(new Rect(275, y, 60, 22), "Aplicar"))
             {
                 ApplyPreset(i);
             }
-            if (GUI.Button(new Rect(324, y, 58, 22), "Limpar"))
+            if (GUI.Button(new Rect(339, y, 58, 22), "Limpar"))
             {
                 ClearPreset(i);
             }
@@ -164,11 +176,11 @@ public class PresetsOverlay : MonoBehaviour
             var summary = p.HasData
                 ? $"M:{p.Might} V:{p.Vigor} B:{p.Blessing} Z:{p.Zeal} E:{p.Expertise}"
                 : "(vazio)";
-            GUI.Label(new Rect(12, y, 370, 18), summary);
+            GUI.Label(new Rect(12, y, 385, 18), summary);
             y += 24;
         }
 
-        GUI.Label(new Rect(12, y + 6, 370, 40), _statusMsg);
+        GUI.Label(new Rect(12, y + 6, 385, 40), _statusMsg);
         GUI.Label(new Rect(_windowRect.width - 82, _windowRect.height - 24, 74, 20), "by: Yiegall");
 
         GUI.DragWindow(new Rect(0, 0, _windowRect.width - 30, 24));

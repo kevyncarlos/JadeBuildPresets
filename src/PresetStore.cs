@@ -32,9 +32,9 @@ public static class PresetStore
 
     private static BuildPreset[] CreateDefault() => new[]
     {
-        new BuildPreset { Name = "Build 1 (Alt+1)" },
-        new BuildPreset { Name = "Build 2 (Alt+2)" },
-        new BuildPreset { Name = "Build 3 (Alt+3)" }
+        new BuildPreset { Name = "Build 1" },
+        new BuildPreset { Name = "Build 2" },
+        new BuildPreset { Name = "Build 3" }
     };
 
     public static void Load()
