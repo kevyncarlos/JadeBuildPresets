@@ -14,7 +14,7 @@ public class Plugin : BasePlugin
 {
     public const string PluginGuid = "com.tiohub.jadebuildpresets";
     public const string PluginName = "JadeBuildPresets";
-    public const string PluginVersion = "1.3";
+    public const string PluginVersion = "1.4";
 
     internal static ManualLogSource Logger;
     public static ConfigEntry<KeyCode> ToggleKey { get; private set; }
@@ -61,6 +61,7 @@ public class PresetsOverlay : MonoBehaviour
     private static bool _visibleStatic = false;
     private static Rect _windowRectStatic = new(340, 200, 410, 315);
     private bool _visible = false;
+    private bool _showHelp = false;
     private Rect _windowRect = new(340, 200, 410, 315);
     private string _statusMsg = "Pronto (F7 para abrir/fechar)";
     private uint _requestId = 1;
@@ -116,6 +117,7 @@ public class PresetsOverlay : MonoBehaviour
             if (e.keyCode == Plugin.ToggleKey.Value)
             {
                 _visible = !_visible;
+                if (!_visible) _showHelp = false;
                 e.Use();
             }
             else if (e.alt)
@@ -136,9 +138,33 @@ public class PresetsOverlay : MonoBehaviour
 
     private void DrawWindow(int id)
     {
+        if (GUI.Button(new Rect(_windowRect.width - 50, 2, 22, 18), "?"))
+        {
+            _showHelp = !_showHelp;
+        }
         if (GUI.Button(new Rect(_windowRect.width - 26, 2, 22, 18), "X"))
         {
             _visible = false;
+            _showHelp = false;
+        }
+
+        if (_showHelp)
+        {
+            string help =
+                "• Nome da Build: clique no campo para renomear (salva sozinho).\n" +
+                "• Salvar: guarda seus atributos atuais neste slot.\n" +
+                "• Aplicar: aplica os atributos salvos (usa Rowlas se precisar resetar).\n" +
+                "• Limpar: apaga os dados salvos daquele slot.\n" +
+                "• Atalhos (Alt+1/2/3): trocam de build mesmo com a janela fechada.\n" +
+                "• Mudar teclas: use o mod Jade Keybind Manager (ESC -> Atalhos de Mod).";
+            GUI.Label(new Rect(12, 28, _windowRect.width - 24, _windowRect.height - 80), help);
+            if (GUI.Button(new Rect(12, _windowRect.height - 50, _windowRect.width - 24, 24), "Voltar"))
+            {
+                _showHelp = false;
+            }
+            GUI.Label(new Rect(_windowRect.width - 82, _windowRect.height - 24, 74, 20), "by: Yiegall");
+            GUI.DragWindow(new Rect(0, 0, _windowRect.width - 54, 24));
+            return;
         }
 
         GUI.Label(new Rect(64, 24, 220, 18), "Nome da Build (clique para editar):");
@@ -183,7 +209,7 @@ public class PresetsOverlay : MonoBehaviour
         GUI.Label(new Rect(12, y + 6, 385, 40), _statusMsg);
         GUI.Label(new Rect(_windowRect.width - 82, _windowRect.height - 24, 74, 20), "by: Yiegall");
 
-        GUI.DragWindow(new Rect(0, 0, _windowRect.width - 30, 24));
+        GUI.DragWindow(new Rect(0, 0, _windowRect.width - 54, 24));
     }
 
     private static SimpleMove FindLocalPlayer()
