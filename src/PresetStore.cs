@@ -14,6 +14,9 @@ public class BuildPreset
     public int Blessing { get; set; }
     public int Zeal { get; set; }
     public int Expertise { get; set; }
+    public Dictionary<int, string> EquippedItems { get; set; } = new();
+    public bool ApplyAttributes { get; set; } = true;
+    public bool ApplyEquipment { get; set; } = true;
     public bool HasData { get; set; }
 }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -14,7 +15,7 @@ public class Plugin : BasePlugin
 {
     public const string PluginGuid = "com.tiohub.jadebuildpresets";
     public const string PluginName = "JadeBuildPresets";
-    public const string PluginVersion = "1.5";
+    public const string PluginVersion = "2.0";
 
     internal static ManualLogSource Logger;
     public static ConfigEntry<KeyCode> ToggleKey { get; private set; }
@@ -37,9 +38,11 @@ public class Plugin : BasePlugin
         go.hideFlags = HideFlags.HideAndDontSave;
         go.AddComponent<PresetsOverlay>();
 
-        new Harmony(PluginGuid).PatchAll(typeof(UiBlockHook));
+        var harmony = new Harmony(PluginGuid);
+        harmony.PatchAll(typeof(UiBlockHook));
+        harmony.PatchAll(typeof(SwapSafetyHooks));
 
-        Log.LogInfo($"{PluginName} v{PluginVersion} loaded! Press F7 to toggle, Alt+1/2/3 to switch.");
+        Log.LogInfo($"{PluginName} v{PluginVersion} loaded! Press {ToggleKey.Value} to toggle.");
     }
 }
 
@@ -54,20 +57,48 @@ public static class UiBlockHook
     }
 }
 
+public static class SwapSafetyHooks
+{
+    [HarmonyPatch(typeof(JadeInventoryItemView), "OnBeginDrag")]
+    [HarmonyPrefix]
+    public static bool BlockItemDrag() => !PresetsOverlay.IsSwapping;
+
+    [HarmonyPatch(typeof(JadeInventoryPanel), "BeginItemDrag")]
+    [HarmonyPrefix]
+    public static bool BlockPanelDrag() => !PresetsOverlay.IsSwapping;
+
+    [HarmonyPatch(typeof(JadeInventoryPanel), "TickCursor")]
+    [HarmonyPrefix]
+    public static bool BlockTickCursor() => Time.unscaledTime >= PresetsOverlay.BlockTickCursorUntil;
+}
+
 public class PresetsOverlay : MonoBehaviour
 {
     public PresetsOverlay(IntPtr ptr) : base(ptr) { }
 
     private static bool _visibleStatic = false;
-    private static Rect _windowRectStatic = new(340, 200, 410, 315);
+    private static Rect _windowRectStatic = new(340, 170, 415, 395);
     private bool _visible = false;
     private bool _showHelp = false;
-    private Rect _windowRect = new(340, 200, 410, 315);
+    private Rect _windowRect = new(340, 170, 415, 395);
     private string _statusMsg = "Pronto (F7 para abrir/fechar)";
     private string _toastText = "";
     private float _toastUntil = 0f;
     private uint _requestId = 1;
     private bool _styled;
+
+    public static bool IsSwapping { get; private set; }
+    public static float BlockTickCursorUntil { get; private set; }
+
+    // Server-confirmed equipment swap queue (pattern inspired by Pack do Tio organizer)
+    private readonly Queue<(int Slot, string ItemId)> _equipQueue = new();
+    private bool _waitingRev;
+    private bool _checkCursorAfterSwap;
+    private uint _actionRev;
+    private float _nextActionAt;
+    private float _timeoutAt;
+    private int _swappedCount;
+    private string _activeBuildName = "";
 
     public static bool IsMouseOverWindow(Vector2 screenPointer)
     {
@@ -111,6 +142,230 @@ public class PresetsOverlay : MonoBehaviour
         GUI.skin.label.normal.textColor = new Color(0.90f, 0.89f, 0.86f, 1f);
     }
 
+    private void Update()
+    {
+        IsSwapping = _equipQueue.Count > 0 || _waitingRev || _checkCursorAfterSwap;
+        if (!IsSwapping) return;
+
+        var player = FindLocalPlayer();
+        var panel = JadeClientUI.Instance != null ? JadeClientUI.Instance.inventory : null;
+        if (player == null)
+        {
+            _equipQueue.Clear();
+            _waitingRev = false;
+            return;
+        }
+
+        if (_waitingRev)
+        {
+            bool changed = player.InventoryRevision != _actionRev;
+            bool timedOut = Time.unscaledTime > _timeoutAt;
+            if (!changed && !timedOut) return;
+            _waitingRev = false;
+            _nextActionAt = Time.unscaledTime + 0.25f;
+            if (timedOut && !changed)
+            {
+                _equipQueue.Clear();
+                _statusMsg = $"Timeout ao trocar equipamento ({_swappedCount} trocados).";
+                return;
+            }
+        }
+
+        if (Time.unscaledTime < _nextActionAt) return;
+        if (panel != null && !panel.CanRequestAction) return;
+
+        // 1. If any item is sitting on the cursor (cell == -1), park it in the first free grid cell!
+        //    (Must run BEFORE checking panel.cursorDrag, because an item on cursor sets cursorDrag = true!)
+        var inv = player.InventoryView;
+        if (inv != null)
+        {
+            SimpleMove.ItemStack cursorItem = null;
+            for (int c = 0; c < inv.Count; c++)
+            {
+                if (inv[c] != null && inv[c].cell == SimpleMove.InventoryCursorCell && !string.IsNullOrEmpty(inv[c].id))
+                {
+                    cursorItem = inv[c];
+                    break;
+                }
+            }
+
+            if (cursorItem != null)
+            {
+                int freeCell = FindFreeCell(inv, cursorItem.id);
+                if (freeCell >= 0)
+                {
+                    SendInventoryAction(player, panel, SimpleMove.InventoryCursorCell, freeCell);
+                    return;
+                }
+                else
+                {
+                    _equipQueue.Clear();
+                    _checkCursorAfterSwap = false;
+                    _statusMsg = "Mochila sem espaço livre para guardar o item anterior!";
+                    ShowToast("Sem espaço na mochila!");
+                    return;
+                }
+            }
+            _checkCursorAfterSwap = false;
+        }
+
+        if (panel != null && (panel.dragging || panel.cursorDrag)) return;
+
+        // 2. Pop next equipment item to equip
+        while (_equipQueue.Count > 0)
+        {
+            var next = _equipQueue.Dequeue();
+            string curEqSig = GetEquippedSignature(player, next.Slot);
+            if (MatchesSaved(curEqSig, next.ItemId))
+                continue;
+
+            if (inv != null)
+            {
+                int fallbackCell = -1;
+                string wantId = ExtractItemId(next.ItemId);
+                for (int c = 0; c < inv.Count; c++)
+                {
+                    var item = inv[c];
+                    if (item == null || item.cell < 0 || item.id != wantId) continue;
+
+                    string itemSig = BuildItemSignature(item.id, item.expertise, item.jewelry);
+                    if (MatchesSaved(itemSig, next.ItemId))
+                    {
+                        _checkCursorAfterSwap = true;
+                        SendInventoryAction(player, panel, item.cell, -100 - next.Slot);
+                        _swappedCount++;
+                        return;
+                    }
+                    if (fallbackCell < 0) fallbackCell = item.cell;
+                }
+
+                if (fallbackCell >= 0)
+                {
+                    _checkCursorAfterSwap = true;
+                    SendInventoryAction(player, panel, fallbackCell, -100 - next.Slot);
+                    _swappedCount++;
+                    return;
+                }
+            }
+        }
+
+        if (_equipQueue.Count == 0 && !_waitingRev && _swappedCount > 0)
+        {
+            if (panel != null && (panel.dragging || panel.cursorDrag))
+            {
+                try { panel.ClearPrediction(); } catch { }
+                if (panel.dragging || panel.cursorDrag)
+                    try { panel.CancelDrag(); } catch { }
+                BlockTickCursorUntil = Time.unscaledTime + 0.5f;
+            }
+            _statusMsg = $"Build '{_activeBuildName}' pronta ({_swappedCount} itens trocados)!";
+            _swappedCount = 0;
+        }
+    }
+
+    private static string BuildItemSignature(string id, ushort expertise, JadeJewelry.Roll jewelry)
+    {
+        if (string.IsNullOrEmpty(id)) return "";
+        string sig = $"{id}|e={expertise}";
+        if (jewelry != null && jewelry.modifiers != null && jewelry.modifiers.Length > 0)
+        {
+            var parts = new string[jewelry.modifiers.Length];
+            for (int i = 0; i < jewelry.modifiers.Length; i++)
+            {
+                var m = jewelry.modifiers[i];
+                parts[i] = $"{m.category}:{m.stat}:{m.value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}";
+            }
+            sig += "|j=" + string.Join(",", parts);
+        }
+        return sig;
+    }
+
+    private static string GetEquippedSignature(SimpleMove player, int slot)
+    {
+        var eq = player.EquipmentView;
+        if (eq == null || slot < 0 || slot >= eq.Count || string.IsNullOrEmpty(eq[slot])) return "";
+        ushort exp = 0;
+        var expView = player.EquipmentExpertiseView;
+        if (expView != null && slot < expView.Length) exp = expView[slot];
+        JadeJewelry.Roll jew = null;
+        var jewView = player.EquipmentJewelryView;
+        if (jewView != null && slot < jewView.Length) jew = jewView[slot];
+        return BuildItemSignature(eq[slot], exp, jew);
+    }
+
+    private static string ExtractItemId(string savedSig)
+    {
+        if (string.IsNullOrEmpty(savedSig)) return "";
+        int sep = savedSig.IndexOf('|');
+        return sep > 0 ? savedSig.Substring(0, sep) : savedSig;
+    }
+
+    private static bool MatchesSaved(string currentSig, string savedSig)
+    {
+        if (string.IsNullOrEmpty(savedSig)) return false;
+        if (savedSig.IndexOf('|') >= 0) return currentSig == savedSig;
+        return ExtractItemId(currentSig) == savedSig;
+    }
+
+    private void SendInventoryAction(SimpleMove player, JadeInventoryPanel panel, int fromCell, int toCell)
+    {
+        uint actionId;
+        if (panel != null)
+        {
+            actionId = panel.nextActionId;
+            panel.nextActionId = actionId + 1;
+        }
+        else
+        {
+            actionId = _requestId++;
+        }
+
+        _actionRev = player.InventoryRevision;
+        _waitingRev = true;
+        _timeoutAt = Time.unscaledTime + 3.0f;
+        player.CmdInventoryAction(_actionRev, fromCell, toCell, actionId);
+    }
+
+    private static int FindFreeCell(Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<SimpleMove.ItemStack> inv, string itemId)
+    {
+        int cols = SimpleMove.InventoryColumns;
+        int rows = SimpleMove.InventoryRows;
+        if (cols <= 0 || rows <= 0) return -1;
+
+        bool[] occupied = new bool[cols * rows];
+        for (int i = 0; i < inv.Length; i++)
+        {
+            var it = inv[i];
+            if (it == null || it.cell < 0 || string.IsNullOrEmpty(it.id)) continue;
+            var d = JadeItemCatalog.Find(it.id);
+            int w = Mathf.Max(1, d != null ? d.inventoryWidth : 1);
+            int h = Mathf.Max(1, d != null ? d.inventoryHeight : 1);
+            int cx = it.cell % cols;
+            int cy = it.cell / cols;
+            for (int yy = 0; yy < h; yy++)
+                for (int xx = 0; xx < w; xx++)
+                    if (cx + xx < cols && cy + yy < rows)
+                        occupied[(cy + yy) * cols + (cx + xx)] = true;
+        }
+
+        var targetData = JadeItemCatalog.Find(itemId);
+        int tw = Mathf.Max(1, targetData != null ? targetData.inventoryWidth : 1);
+        int th = Mathf.Max(1, targetData != null ? targetData.inventoryHeight : 1);
+
+        for (int y = 0; y <= rows - th; y++)
+        {
+            for (int x = 0; x <= cols - tw; x++)
+            {
+                bool fits = true;
+                for (int yy = 0; yy < th && fits; yy++)
+                    for (int xx = 0; xx < tw; xx++)
+                        if (occupied[(y + yy) * cols + (x + xx)]) { fits = false; break; }
+                if (fits) return y * cols + x;
+            }
+        }
+        return -1;
+    }
+
     private void OnGUI()
     {
         var e = Event.current;
@@ -136,7 +391,7 @@ public class PresetsOverlay : MonoBehaviour
         if (!string.IsNullOrEmpty(_toastText) && Time.unscaledTime < _toastUntil)
         {
             EnsureStyles();
-            float w = 290f;
+            float w = 310f;
             float x = (Screen.width - w) * 0.5f;
             GUI.Box(new Rect(x, 70f, w, 30f), _toastText);
         }
@@ -150,9 +405,8 @@ public class PresetsOverlay : MonoBehaviour
     private void DrawWindow(int id)
     {
         if (GUI.Button(new Rect(_windowRect.width - 50, 2, 22, 18), "?"))
-        {
             _showHelp = !_showHelp;
-        }
+
         if (GUI.Button(new Rect(_windowRect.width - 26, 2, 22, 18), "X"))
         {
             _visible = false;
@@ -163,22 +417,20 @@ public class PresetsOverlay : MonoBehaviour
         {
             string help =
                 "• Nome da Build: clique no campo para renomear (salva sozinho).\n" +
-                "• Salvar: guarda seus atributos atuais neste slot.\n" +
-                "• Aplicar: aplica os atributos salvos (usa Rowlas se precisar resetar).\n" +
-                "• Limpar: apaga os dados salvos daquele slot.\n" +
-                "• Atalhos (Alt+1/2/3): trocam de build mesmo com a janela fechada.\n" +
-                "• Mudar teclas: use o mod Jade Keybind Manager (ESC -> Atalhos de Mod).";
+                "• Salvar: guarda seus atributos E equipamentos atuais neste slot.\n" +
+                "• Aplicar: aplica atributos e/ou equipamentos conforme os filtros no topo.\n" +
+                "• Filtros (Atributos / Equips): desmarque Atributos para trocar só itens sem gastar Rowlas!\n" +
+                "• Troca Segura: espera confirmação do servidor e guarda itens que sobrarem no mouse.\n" +
+                "• Atalhos (Alt+1/2/3): funcionam mesmo com a janela fechada.";
             GUI.Label(new Rect(12, 28, _windowRect.width - 24, _windowRect.height - 80), help);
             if (GUI.Button(new Rect(12, _windowRect.height - 50, _windowRect.width - 24, 24), "Voltar"))
-            {
                 _showHelp = false;
-            }
             GUI.Label(new Rect(_windowRect.width - 82, _windowRect.height - 24, 74, 20), "by: Yiegall");
             GUI.DragWindow(new Rect(0, 0, _windowRect.width - 54, 24));
             return;
         }
 
-        GUI.Label(new Rect(64, 24, 220, 18), "Nome da Build (clique para editar):");
+        GUI.Label(new Rect(64, 24, 240, 18), "Nome da Build (clique para editar):");
 
         float y = 46;
         var keys = new[] { Plugin.Build1Key.Value, Plugin.Build2Key.Value, Plugin.Build3Key.Value };
@@ -189,37 +441,43 @@ public class PresetsOverlay : MonoBehaviour
             GUI.Label(new Rect(12, y, 52, 22), $"Alt+{keyLabel}:");
 
             string currentName = p.Name ?? $"Build {i + 1}";
-            string editedName = GUI.TextField(new Rect(64, y, 145, 22), currentName, 24);
+            string editedName = GUI.TextField(new Rect(64, y, 148, 22), currentName, 24);
             if (editedName != currentName)
             {
                 p.Name = editedName;
                 PresetStore.Save();
             }
 
-            if (GUI.Button(new Rect(213, y, 58, 22), "Salvar"))
-            {
+            if (GUI.Button(new Rect(216, y, 58, 22), "Salvar"))
                 SaveCurrentToPreset(i);
-            }
-            if (GUI.Button(new Rect(275, y, 60, 22), "Aplicar"))
-            {
+            if (GUI.Button(new Rect(278, y, 60, 22), "Aplicar"))
                 ApplyPreset(i);
-            }
-            if (GUI.Button(new Rect(339, y, 58, 22), "Limpar"))
-            {
+            if (GUI.Button(new Rect(342, y, 58, 22), "Limpar"))
                 ClearPreset(i);
+
+            y += 24;
+            if (GUI.Button(new Rect(64, y, 110, 20), p.ApplyAttributes ? "[x] Atributos" : "[ ] Atributos"))
+            {
+                p.ApplyAttributes = !p.ApplyAttributes;
+                PresetStore.Save();
+            }
+            if (GUI.Button(new Rect(180, y, 125, 20), p.ApplyEquipment ? "[x] Equipamentos" : "[ ] Equipamentos"))
+            {
+                p.ApplyEquipment = !p.ApplyEquipment;
+                PresetStore.Save();
             }
 
-            y += 26;
+            y += 22;
+            int eqCount = p.EquippedItems != null ? p.EquippedItems.Count : 0;
             var summary = p.HasData
-                ? $"M:{p.Might} V:{p.Vigor} B:{p.Blessing} Z:{p.Zeal} E:{p.Expertise}"
+                ? $"M:{p.Might} V:{p.Vigor} B:{p.Blessing} Z:{p.Zeal} E:{p.Expertise} | {eqCount} itens"
                 : "(vazio)";
-            GUI.Label(new Rect(12, y, 385, 18), summary);
+            GUI.Label(new Rect(12, y, 390, 18), summary);
             y += 24;
         }
 
-        GUI.Label(new Rect(12, y + 6, 385, 40), _statusMsg);
+        GUI.Label(new Rect(12, y + 6, 390, 42), _statusMsg);
         GUI.Label(new Rect(_windowRect.width - 82, _windowRect.height - 24, 74, 20), "by: Yiegall");
-
         GUI.DragWindow(new Rect(0, 0, _windowRect.width - 54, 24));
     }
 
@@ -250,10 +508,23 @@ public class PresetsOverlay : MonoBehaviour
         preset.Blessing = attr.blessing;
         preset.Zeal = attr.zeal;
         preset.Expertise = attr.expertise;
-        preset.HasData = true;
 
+        preset.EquippedItems ??= new Dictionary<int, string>();
+        preset.EquippedItems.Clear();
+        var eq = player.EquipmentView;
+        if (eq != null)
+        {
+            for (int s = 0; s < eq.Count; s++)
+            {
+                if (!string.IsNullOrEmpty(eq[s]))
+                    preset.EquippedItems[s] = GetEquippedSignature(player, s);
+            }
+        }
+
+        preset.HasData = true;
         PresetStore.Save();
-        _statusMsg = $"Build '{preset.Name}' salva!";
+        _statusMsg = $"Build '{preset.Name}' salva ({preset.EquippedItems.Count} itens)!";
+        ShowToast($"Build salva: {preset.Name}");
     }
 
     private void ShowToast(string msg)
@@ -281,31 +552,59 @@ public class PresetsOverlay : MonoBehaviour
 
         try
         {
-            var attr = player.attributes;
-            bool attrChanged =
-                attr.might != preset.Might ||
-                attr.vigor != preset.Vigor ||
-                attr.blessing != preset.Blessing ||
-                attr.zeal != preset.Zeal ||
-                attr.expertise != preset.Expertise;
-
-            if (attrChanged)
+            bool didAttr = false;
+            if (preset.ApplyAttributes)
             {
-                player.CmdCommitAttributes(
-                    player.attributeRevision,
-                    preset.Might,
-                    preset.Vigor,
-                    preset.Blessing,
-                    preset.Zeal,
-                    preset.Expertise,
-                    true,
-                    _requestId++);
-                _statusMsg = $"Build '{preset.Name}' aplicada!";
+                var attr = player.attributes;
+                bool attrChanged =
+                    attr.might != preset.Might ||
+                    attr.vigor != preset.Vigor ||
+                    attr.blessing != preset.Blessing ||
+                    attr.zeal != preset.Zeal ||
+                    attr.expertise != preset.Expertise;
+
+                if (attrChanged)
+                {
+                    player.CmdCommitAttributes(
+                        player.attributeRevision,
+                        preset.Might,
+                        preset.Vigor,
+                        preset.Blessing,
+                        preset.Zeal,
+                        preset.Expertise,
+                        true,
+                        _requestId++);
+                    didAttr = true;
+                }
+            }
+
+            int queuedEq = 0;
+            _equipQueue.Clear();
+            _waitingRev = false;
+            _swappedCount = 0;
+            _activeBuildName = preset.Name;
+
+            if (preset.ApplyEquipment && preset.EquippedItems != null && preset.EquippedItems.Count > 0)
+            {
+                foreach (var kv in preset.EquippedItems)
+                {
+                    string curEqSig = GetEquippedSignature(player, kv.Key);
+                    if (MatchesSaved(curEqSig, kv.Value))
+                        continue;
+                    _equipQueue.Enqueue((kv.Key, kv.Value));
+                    queuedEq++;
+                }
+                _nextActionAt = Time.unscaledTime + 0.1f;
+            }
+
+            if (didAttr || queuedEq > 0)
+            {
+                _statusMsg = $"Aplicando '{preset.Name}' ({queuedEq} itens na fila)...";
                 ShowToast($"Build aplicada: {preset.Name}");
             }
             else
             {
-                _statusMsg = $"Seus atributos já estão iguais aos de '{preset.Name}'.";
+                _statusMsg = $"Build '{preset.Name}' já está ativa.";
                 ShowToast($"Build já ativa: {preset.Name}");
             }
         }
@@ -318,12 +617,13 @@ public class PresetsOverlay : MonoBehaviour
     private void ClearPreset(int index)
     {
         var preset = PresetStore.Presets[index];
-        preset.Name = $"Build {index + 1} (Alt+{index + 1})";
+        preset.Name = $"Build {index + 1}";
         preset.Might = 0;
         preset.Vigor = 0;
         preset.Blessing = 0;
         preset.Zeal = 0;
         preset.Expertise = 0;
+        preset.EquippedItems?.Clear();
         preset.HasData = false;
 
         PresetStore.Save();

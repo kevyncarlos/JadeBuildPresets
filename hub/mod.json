@@ -1,38 +1,40 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-17T05:08:00Z",
+  "generatedAt": "2026-12-17T23:14:00Z",
   "mods": [
     {
       "id": "jade-build-presets",
       "name": "Jade Build Presets",
       "author": "Yiegall",
-      "description": "Salve e troque ate 3 builds de atributos com atalhos rapidos (Alt+1, Alt+2, Alt+3).",
-      "version": "1.5",
+      "description": "Salve e troque ate 3 builds completas (atributos e equipamentos) com atalhos rapidos.",
+      "version": "2.0",
       "github": "https://github.com/kevyncarlos/JadeBuildPresets",
       "image": "https://raw.githubusercontent.com/kevyncarlos/JadeBuildPresets/v1.0/assets/card.png",
       "cover": "https://raw.githubusercontent.com/kevyncarlos/JadeBuildPresets/v1.0/assets/cover.png",
       "longDescription": "Gerenciador de builds de atributos para o Project Jade. Salve ate 3 combinacoes de Might, Vigor, Blessing, Zeal e Expertise com nome personalizado e troque rapidamente usando Alt+1, Alt+2 ou Alt+3. Pressione F7 para abrir ou fechar.",
       "richDescription": "Gerenciador de builds de atributos para o **Project Jade**.\n\nSalve ate **3 combinacoes** de *Might*, *Vigor*, *Blessing*, *Zeal* e *Expertise* com nome personalizado e troque rapidamente usando **Alt+1**, **Alt+2** ou **Alt+3**.\n\nPressione **F7** para abrir ou fechar a janela.",
       "changelog": [
-        "Adicionado aviso flutuante na tela ao aplicar uma build (funciona mesmo com a janela fechada)",
-        "Adicionado botao de ajuda (?) no canto superior direito explicando todas as funcoes",
-        "Campo de nome da build mais evidente com salvamento automatico"
+        "Troca automatica de equipamentos (armas, armaduras, aneis e colares) com fila confirmada pelo servidor",
+        "Identificacao exata de joias/colares/aneis pelos seus modificadores de status",
+        "Filtros individuais por build ([x] Atributos e [x] Equipamentos) para trocar so itens sem gastar Rowlas",
+        "Guarda automaticamente itens antigos que sobrarem no cursor em celulas livres da mochila"
       ],
       "richChangelog": [
-        "Adicionado **aviso flutuante na tela** ao aplicar uma build (funciona mesmo com a janela fechada)",
-        "Adicionado botao de ajuda (**?**) no canto superior direito explicando todas as funcoes",
-        "Campo de **nome da build** mais evidente com **salvamento automatico**"
+        "**Troca automatica de equipamentos** (armas, armaduras, aneis e colares) com fila confirmada pelo servidor",
+        "Identificacao exata de joias/colares/aneis pelos seus **modificadores de status**",
+        "Filtros individuais por build (**[x] Atributos** e **[x] Equipamentos**) para trocar so itens sem gastar Rowlas",
+        "Guarda automaticamente itens antigos que sobrarem no cursor em celulas livres da mochila"
       ],
-      "packageUrl": "https://raw.githubusercontent.com/kevyncarlos/JadeBuildPresets/v1.5/packages/JadeBuildPresets-1.5.zip",
-      "sha256": "027a931f8fe40de166c310aab0ad969c072ec2716be5b28b597d9c6d17ea7710",
-      "size": 8225,
+      "packageUrl": "https://raw.githubusercontent.com/kevyncarlos/JadeBuildPresets/v2.0/packages/JadeBuildPresets-2.0.zip",
+      "sha256": "58b8f8486d1df83b5255c3f7e0fbfb5704b1b818a9c66f852ce764f85f798547",
+      "size": 11844,
       "requires": ["bepinex-6"],
       "gameMin": "0.60",
       "gameMax": "0.64",
       "versionFile": "BepInEx/config/jade-build-presets-version.txt",
       "disableMarker": "BepInEx/config/jade-build-presets.disabled",
       "dll": "BepInEx/plugins/JadeBuildPresets.dll",
-      "notes": "Build oficial 1.5"
+      "notes": "Build oficial 2.0"
     }
   ]
 }
