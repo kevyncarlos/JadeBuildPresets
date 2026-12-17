@@ -14,7 +14,7 @@ public class Plugin : BasePlugin
 {
     public const string PluginGuid = "com.tiohub.jadebuildpresets";
     public const string PluginName = "JadeBuildPresets";
-    public const string PluginVersion = "1.4";
+    public const string PluginVersion = "1.5";
 
     internal static ManualLogSource Logger;
     public static ConfigEntry<KeyCode> ToggleKey { get; private set; }
@@ -64,6 +64,8 @@ public class PresetsOverlay : MonoBehaviour
     private bool _showHelp = false;
     private Rect _windowRect = new(340, 200, 410, 315);
     private string _statusMsg = "Pronto (F7 para abrir/fechar)";
+    private string _toastText = "";
+    private float _toastUntil = 0f;
     private uint _requestId = 1;
     private bool _styled;
 
@@ -130,6 +132,15 @@ public class PresetsOverlay : MonoBehaviour
 
         _visibleStatic = _visible;
         _windowRectStatic = _windowRect;
+
+        if (!string.IsNullOrEmpty(_toastText) && Time.unscaledTime < _toastUntil)
+        {
+            EnsureStyles();
+            float w = 290f;
+            float x = (Screen.width - w) * 0.5f;
+            GUI.Box(new Rect(x, 70f, w, 30f), _toastText);
+        }
+
         if (!_visible) return;
 
         EnsureStyles();
@@ -245,12 +256,19 @@ public class PresetsOverlay : MonoBehaviour
         _statusMsg = $"Build '{preset.Name}' salva!";
     }
 
+    private void ShowToast(string msg)
+    {
+        _toastText = msg;
+        _toastUntil = Time.unscaledTime + 2.5f;
+    }
+
     private void ApplyPreset(int index)
     {
         var preset = PresetStore.Presets[index];
         if (!preset.HasData)
         {
             _statusMsg = $"Slot {index + 1} está vazio.";
+            ShowToast(_statusMsg);
             return;
         }
 
@@ -283,10 +301,12 @@ public class PresetsOverlay : MonoBehaviour
                     true,
                     _requestId++);
                 _statusMsg = $"Build '{preset.Name}' aplicada!";
+                ShowToast($"Build aplicada: {preset.Name}");
             }
             else
             {
                 _statusMsg = $"Seus atributos já estão iguais aos de '{preset.Name}'.";
+                ShowToast($"Build já ativa: {preset.Name}");
             }
         }
         catch (Exception ex)

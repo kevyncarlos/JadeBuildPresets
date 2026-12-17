@@ -1,38 +1,38 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-17T02:04:00Z",
+  "generatedAt": "2026-12-17T05:08:00Z",
   "mods": [
     {
       "id": "jade-build-presets",
       "name": "Jade Build Presets",
       "author": "Yiegall",
       "description": "Salve e troque ate 3 builds de atributos com atalhos rapidos (Alt+1, Alt+2, Alt+3).",
-      "version": "1.4",
+      "version": "1.5",
       "github": "https://github.com/kevyncarlos/JadeBuildPresets",
       "image": "https://raw.githubusercontent.com/kevyncarlos/JadeBuildPresets/v1.0/assets/card.png",
       "cover": "https://raw.githubusercontent.com/kevyncarlos/JadeBuildPresets/v1.0/assets/cover.png",
       "longDescription": "Gerenciador de builds de atributos para o Project Jade. Salve ate 3 combinacoes de Might, Vigor, Blessing, Zeal e Expertise com nome personalizado e troque rapidamente usando Alt+1, Alt+2 ou Alt+3. Pressione F7 para abrir ou fechar.",
       "richDescription": "Gerenciador de builds de atributos para o **Project Jade**.\n\nSalve ate **3 combinacoes** de *Might*, *Vigor*, *Blessing*, *Zeal* e *Expertise* com nome personalizado e troque rapidamente usando **Alt+1**, **Alt+2** ou **Alt+3**.\n\nPressione **F7** para abrir ou fechar a janela.",
       "changelog": [
+        "Adicionado aviso flutuante na tela ao aplicar uma build (funciona mesmo com a janela fechada)",
         "Adicionado botao de ajuda (?) no canto superior direito explicando todas as funcoes",
-        "Campo de nome da build mais evidente com salvamento automatico",
-        "Atalhos configuraveis via BepInEx Config e Jade Keybind Manager"
+        "Campo de nome da build mais evidente com salvamento automatico"
       ],
       "richChangelog": [
+        "Adicionado **aviso flutuante na tela** ao aplicar uma build (funciona mesmo com a janela fechada)",
         "Adicionado botao de ajuda (**?**) no canto superior direito explicando todas as funcoes",
-        "Campo de **nome da build** mais evidente com **salvamento automatico**",
-        "Atalhos configuraveis via **BepInEx Config** e **Jade Keybind Manager**"
+        "Campo de **nome da build** mais evidente com **salvamento automatico**"
       ],
-      "packageUrl": "https://raw.githubusercontent.com/kevyncarlos/JadeBuildPresets/v1.4/packages/JadeBuildPresets-1.4.zip",
-      "sha256": "f3f0431f445b0f0ec4ebc9b3c94aad5a0059b2217f8e29c8b9b98be2f9d6d58e",
-      "size": 8018,
+      "packageUrl": "https://raw.githubusercontent.com/kevyncarlos/JadeBuildPresets/v1.5/packages/JadeBuildPresets-1.5.zip",
+      "sha256": "027a931f8fe40de166c310aab0ad969c072ec2716be5b28b597d9c6d17ea7710",
+      "size": 8225,
       "requires": ["bepinex-6"],
       "gameMin": "0.60",
       "gameMax": "0.64",
       "versionFile": "BepInEx/config/jade-build-presets-version.txt",
       "disableMarker": "BepInEx/config/jade-build-presets.disabled",
       "dll": "BepInEx/plugins/JadeBuildPresets.dll",
-      "notes": "Build oficial 1.4"
+      "notes": "Build oficial 1.5"
     }
   ]
 }
