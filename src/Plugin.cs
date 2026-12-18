@@ -15,13 +15,14 @@ public class Plugin : BasePlugin
 {
     public const string PluginGuid = "com.tiohub.jadebuildpresets";
     public const string PluginName = "JadeBuildPresets";
-    public const string PluginVersion = "2.0";
+    public const string PluginVersion = "2.1";
 
     internal static ManualLogSource Logger;
     public static ConfigEntry<KeyCode> ToggleKey { get; private set; }
     public static ConfigEntry<KeyCode> Build1Key { get; private set; }
     public static ConfigEntry<KeyCode> Build2Key { get; private set; }
     public static ConfigEntry<KeyCode> Build3Key { get; private set; }
+    public static ConfigEntry<bool> DockToStats { get; private set; }
 
     public override void Load()
     {
@@ -30,6 +31,7 @@ public class Plugin : BasePlugin
         Build1Key = Config.Bind("Atalhos", "Build1 (com Alt)", KeyCode.Alpha1, "Tecla para aplicar Build 1 (segurando Alt).");
         Build2Key = Config.Bind("Atalhos", "Build2 (com Alt)", KeyCode.Alpha2, "Tecla para aplicar Build 2 (segurando Alt).");
         Build3Key = Config.Bind("Atalhos", "Build3 (com Alt)", KeyCode.Alpha3, "Tecla para aplicar Build 3 (segurando Alt).");
+        DockToStats = Config.Bind("Visual", "GrudarNoStats", true, "Gruda a janela automaticamente ao lado do painel STATS.");
         PresetStore.Load();
         ClassInjector.RegisterTypeInIl2Cpp<PresetsOverlay>();
 
@@ -77,10 +79,12 @@ public class PresetsOverlay : MonoBehaviour
     public PresetsOverlay(IntPtr ptr) : base(ptr) { }
 
     private static bool _visibleStatic = false;
-    private static Rect _windowRectStatic = new(340, 170, 415, 395);
+    private static Rect _windowRectStatic = new(340, 170, 425, 392);
     private bool _visible = false;
+    private bool _manualOpen = false;
+    private bool _wasStatsOpen = false;
     private bool _showHelp = false;
-    private Rect _windowRect = new(340, 170, 415, 395);
+    private Rect _windowRect = new(340, 170, 425, 392);
     private string _statusMsg = "Pronto (F7 para abrir/fechar)";
     private string _toastText = "";
     private float _toastUntil = 0f;
@@ -116,30 +120,92 @@ public class PresetsOverlay : MonoBehaviour
         return tex;
     }
 
+    private static Texture2D MakeBorderedTex(Color fill, Color border)
+    {
+        const int s = 16;
+        var tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Point;
+        for (int y = 0; y < s; y++)
+            for (int x = 0; x < s; x++)
+                tex.SetPixel(x, y, (x == 0 || y == 0 || x == s - 1 || y == s - 1) ? border : fill);
+        tex.Apply();
+        tex.hideFlags = HideFlags.HideAndDontSave;
+        return tex;
+    }
+
     private void EnsureStyles()
     {
         if (_styled) return;
         _styled = true;
 
-        var winBg = MakeTex(new Color(0.08f, 0.08f, 0.10f, 0.92f));
+        // Match Project Jade's native STATS panel palette (#121010 + #140E15 bordered buttons)
+        var winBg = MakeBorderedTex(new Color(0.08f, 0.07f, 0.07f, 0.96f), new Color(0.24f, 0.20f, 0.16f, 1f));
         GUI.skin.window.normal.background = winBg;
         GUI.skin.window.onNormal.background = winBg;
-        GUI.skin.window.normal.textColor = new Color(0.88f, 0.76f, 0.48f, 1f);
+        GUI.skin.window.border = new RectOffset(2, 2, 2, 2);
+        GUI.skin.window.normal.textColor = new Color(0.92f, 0.87f, 0.76f, 1f);
 
-        GUI.skin.button.normal.background = MakeTex(new Color(0.16f, 0.16f, 0.20f, 0.95f));
-        GUI.skin.button.hover.background = MakeTex(new Color(0.24f, 0.22f, 0.18f, 1f));
-        GUI.skin.button.active.background = MakeTex(new Color(0.30f, 0.26f, 0.16f, 1f));
-        GUI.skin.button.normal.textColor = new Color(0.92f, 0.88f, 0.78f, 1f);
+        var btnNorm = MakeBorderedTex(new Color(0.08f, 0.05f, 0.09f, 0.98f), new Color(0.26f, 0.22f, 0.26f, 1f));
+        var btnHover = MakeBorderedTex(new Color(0.16f, 0.12f, 0.14f, 1f), new Color(0.55f, 0.45f, 0.28f, 1f));
+        var btnActive = MakeBorderedTex(new Color(0.22f, 0.17f, 0.14f, 1f), new Color(0.75f, 0.62f, 0.35f, 1f));
+        GUI.skin.button.normal.background = btnNorm;
+        GUI.skin.button.hover.background = btnHover;
+        GUI.skin.button.active.background = btnActive;
+        GUI.skin.button.border = new RectOffset(2, 2, 2, 2);
+        GUI.skin.button.normal.textColor = new Color(0.94f, 0.91f, 0.85f, 1f);
         GUI.skin.button.hover.textColor = new Color(1f, 0.90f, 0.60f, 1f);
 
-        var fieldBg = MakeTex(new Color(0.18f, 0.18f, 0.23f, 1f));
+        var fieldBg = MakeBorderedTex(new Color(0.06f, 0.05f, 0.06f, 1f), new Color(0.24f, 0.20f, 0.18f, 1f));
+        var fieldFocus = MakeBorderedTex(new Color(0.12f, 0.10f, 0.09f, 1f), new Color(0.65f, 0.52f, 0.28f, 1f));
         GUI.skin.textField.normal.background = fieldBg;
-        GUI.skin.textField.hover.background = MakeTex(new Color(0.22f, 0.22f, 0.28f, 1f));
-        GUI.skin.textField.focused.background = MakeTex(new Color(0.26f, 0.24f, 0.18f, 1f));
-        GUI.skin.textField.normal.textColor = new Color(0.96f, 0.94f, 0.88f, 1f);
-        GUI.skin.textField.focused.textColor = new Color(1f, 0.92f, 0.55f, 1f);
+        GUI.skin.textField.hover.background = fieldFocus;
+        GUI.skin.textField.focused.background = fieldFocus;
+        GUI.skin.textField.border = new RectOffset(2, 2, 2, 2);
+        GUI.skin.textField.normal.textColor = new Color(0.96f, 0.93f, 0.86f, 1f);
+        GUI.skin.textField.focused.textColor = new Color(1f, 0.92f, 0.58f, 1f);
 
-        GUI.skin.label.normal.textColor = new Color(0.90f, 0.89f, 0.86f, 1f);
+        var boxBg = MakeBorderedTex(new Color(0.11f, 0.10f, 0.10f, 0.96f), new Color(0.20f, 0.17f, 0.15f, 1f));
+        GUI.skin.box.normal.background = boxBg;
+        GUI.skin.box.border = new RectOffset(2, 2, 2, 2);
+        GUI.skin.box.normal.textColor = new Color(0.92f, 0.87f, 0.76f, 1f);
+
+        GUI.skin.label.normal.textColor = new Color(0.90f, 0.88f, 0.83f, 1f);
+    }
+
+    private void SyncDockToStats()
+    {
+        if (!Plugin.DockToStats.Value) return;
+
+        var panels = JadeClientUI.Instance != null ? JadeClientUI.Instance.characterPanels : null;
+        var statsGo = panels != null ? panels.statsPanel : null;
+        bool statsOpen = statsGo != null && statsGo.activeInHierarchy;
+
+        if (statsOpen && !_wasStatsOpen)
+        {
+            _visible = true;
+            _manualOpen = false;
+        }
+        else if (!statsOpen && _wasStatsOpen && !_manualOpen)
+        {
+            _visible = false;
+            _showHelp = false;
+        }
+        _wasStatsOpen = statsOpen;
+
+        if (statsOpen && _visible)
+        {
+            var rt = statsGo.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                var corners = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<Vector3>(4);
+                rt.GetWorldCorners(corners);
+                // corners[1] = top-left in screen space (bottom-left origin)
+                float leftX = corners[1].x;
+                float topY = Screen.height - corners[1].y;
+                _windowRect.x = Mathf.Max(8f, leftX - _windowRect.width - 2f);
+                _windowRect.y = Mathf.Clamp(topY, 8f, Screen.height - _windowRect.height - 8f);
+            }
+        }
     }
 
     private void Update()
@@ -374,6 +440,7 @@ public class PresetsOverlay : MonoBehaviour
             if (e.keyCode == Plugin.ToggleKey.Value)
             {
                 _visible = !_visible;
+                _manualOpen = _visible;
                 if (!_visible) _showHelp = false;
                 e.Use();
             }
@@ -385,6 +452,7 @@ public class PresetsOverlay : MonoBehaviour
             }
         }
 
+        SyncDockToStats();
         _visibleStatic = _visible;
         _windowRectStatic = _windowRect;
 
@@ -399,17 +467,22 @@ public class PresetsOverlay : MonoBehaviour
         if (!_visible) return;
 
         EnsureStyles();
-        _windowRect = GUI.Window(84922, _windowRect, (GUI.WindowFunction)DrawWindow, $"Build Presets ({Plugin.ToggleKey.Value})");
+        _windowRect = GUI.Window(84922, _windowRect, (GUI.WindowFunction)DrawWindow, $"BUILD PRESETS ({Plugin.ToggleKey.Value})");
     }
 
     private void DrawWindow(int id)
     {
+        if (GUI.Button(new Rect(6, 2, 54, 18), Plugin.DockToStats.Value ? "Fixo" : "Livre"))
+        {
+            Plugin.DockToStats.Value = !Plugin.DockToStats.Value;
+        }
         if (GUI.Button(new Rect(_windowRect.width - 50, 2, 22, 18), "?"))
             _showHelp = !_showHelp;
 
         if (GUI.Button(new Rect(_windowRect.width - 26, 2, 22, 18), "X"))
         {
             _visible = false;
+            _manualOpen = false;
             _showHelp = false;
         }
 
@@ -430,7 +503,7 @@ public class PresetsOverlay : MonoBehaviour
             return;
         }
 
-        GUI.Label(new Rect(64, 24, 240, 18), "Nome da Build (clique para editar):");
+        GUI.Label(new Rect(14, 24, 395, 18), "Clique no nome da build para renomear:");
 
         float y = 46;
         var keys = new[] { Plugin.Build1Key.Value, Plugin.Build2Key.Value, Plugin.Build3Key.Value };
@@ -438,47 +511,68 @@ public class PresetsOverlay : MonoBehaviour
         {
             var p = PresetStore.Presets[i];
             string keyLabel = keys[i].ToString().Replace("Alpha", "");
-            GUI.Label(new Rect(12, y, 52, 22), $"Alt+{keyLabel}:");
+
+            // Visual card container separating each build clearly
+            GUI.Box(new Rect(10, y, _windowRect.width - 20, 86), "");
+
+            // Row 1: Hotkey + Editable Name + Action buttons
+            GUI.Label(new Rect(18, y + 8, 48, 22), $"Alt+{keyLabel}");
 
             string currentName = p.Name ?? $"Build {i + 1}";
-            string editedName = GUI.TextField(new Rect(64, y, 148, 22), currentName, 24);
+            string editedName = GUI.TextField(new Rect(68, y + 7, 150, 22), currentName, 24);
             if (editedName != currentName)
             {
                 p.Name = editedName;
                 PresetStore.Save();
             }
 
-            if (GUI.Button(new Rect(216, y, 58, 22), "Salvar"))
-                SaveCurrentToPreset(i);
-            if (GUI.Button(new Rect(278, y, 60, 22), "Aplicar"))
+            var prevColor = GUI.contentColor;
+            GUI.contentColor = new Color(1f, 0.88f, 0.50f, 1f);
+            if (GUI.Button(new Rect(224, y + 7, 60, 22), "Aplicar"))
                 ApplyPreset(i);
-            if (GUI.Button(new Rect(342, y, 58, 22), "Limpar"))
+            GUI.contentColor = prevColor;
+
+            if (GUI.Button(new Rect(288, y + 7, 56, 22), "Salvar"))
+                SaveCurrentToPreset(i);
+            if (GUI.Button(new Rect(348, y + 7, 58, 22), "Limpar"))
                 ClearPreset(i);
 
-            y += 24;
-            if (GUI.Button(new Rect(64, y, 110, 20), p.ApplyAttributes ? "[x] Atributos" : "[ ] Atributos"))
+            // Row 2: Sleek native-style toggle pills (gold ● when ON, dim ○ when OFF)
+            GUI.contentColor = p.ApplyAttributes
+                ? new Color(0.96f, 0.84f, 0.48f, 1f)
+                : new Color(0.50f, 0.48f, 0.46f, 0.85f);
+            if (GUI.Button(new Rect(18, y + 34, 122, 20), p.ApplyAttributes ? "●  Atributos" : "○  Atributos"))
             {
                 p.ApplyAttributes = !p.ApplyAttributes;
                 PresetStore.Save();
             }
-            if (GUI.Button(new Rect(180, y, 125, 20), p.ApplyEquipment ? "[x] Equipamentos" : "[ ] Equipamentos"))
+
+            GUI.contentColor = p.ApplyEquipment
+                ? new Color(0.96f, 0.84f, 0.48f, 1f)
+                : new Color(0.50f, 0.48f, 0.46f, 0.85f);
+            if (GUI.Button(new Rect(146, y + 34, 138, 20), p.ApplyEquipment ? "●  Equipamentos" : "○  Equipamentos"))
             {
                 p.ApplyEquipment = !p.ApplyEquipment;
                 PresetStore.Save();
             }
+            GUI.contentColor = prevColor;
 
-            y += 22;
+            // Row 3: Clean stat & gear summary
             int eqCount = p.EquippedItems != null ? p.EquippedItems.Count : 0;
             var summary = p.HasData
-                ? $"M:{p.Might} V:{p.Vigor} B:{p.Blessing} Z:{p.Zeal} E:{p.Expertise} | {eqCount} itens"
-                : "(vazio)";
-            GUI.Label(new Rect(12, y, 390, 18), summary);
-            y += 24;
+                ? $"M:{p.Might}  V:{p.Vigor}  B:{p.Blessing}  Z:{p.Zeal}  E:{p.Expertise}   •   {eqCount} itens"
+                : "Slot vazio — clique em Salvar para gravar sua build atual";
+            GUI.Label(new Rect(18, y + 60, _windowRect.width - 36, 18), summary);
+
+            y += 94;
         }
 
-        GUI.Label(new Rect(12, y + 6, 390, 42), _statusMsg);
+        GUI.Label(new Rect(14, y + 4, _windowRect.width - 28, 22), _statusMsg);
+        GUI.Label(new Rect(14, _windowRect.height - 24, _windowRect.width - 100, 20),
+            Plugin.DockToStats.Value ? "Modo: Fixo ao STATS (clique 'Fixo' p/ mover)" : "Modo: Livre (clique 'Livre' p/ fixar no STATS)");
         GUI.Label(new Rect(_windowRect.width - 82, _windowRect.height - 24, 74, 20), "by: Yiegall");
-        GUI.DragWindow(new Rect(0, 0, _windowRect.width - 54, 24));
+        if (!Plugin.DockToStats.Value)
+            GUI.DragWindow(new Rect(62, 0, _windowRect.width - 116, 24));
     }
 
     private static SimpleMove FindLocalPlayer()
